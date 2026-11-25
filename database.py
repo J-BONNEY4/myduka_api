@@ -15,3 +15,12 @@ SessionLocal = sessionmaker(
     autoflush=False,
     bind=engine
 )
+
+
+# Database dependency
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()

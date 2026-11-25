@@ -5,7 +5,6 @@ from pydantic import BaseModel
 
 
 class ProductRequest(BaseModel):
-    user_id:int |None = None
     product_name: str
     buying_price: float
     selling_price: float
@@ -18,6 +17,13 @@ class ProductResponse(BaseModel):
     selling_price: float
     created_at:datetime
 
+
+class ProductCreate(BaseModel):
+    product_name: str
+    buying_price: float
+    selling_price: float
+
+
 class PurchaseRequest(BaseModel):
     product_id:int
     quantity:int
@@ -25,24 +31,28 @@ class PurchaseRequest(BaseModel):
 
 class PurchaseResponse(BaseModel):
     id:int
+    user_id:int
     product_id:int
     quantity:int
     paid_amount:float
     created_at:datetime
 
+class SaleCreate(BaseModel):
+    product_id: int
+    quantity: int
+
 
 class SaleRequest(BaseModel):
-    user_id:int
-    product_id:int
-    quantity:int
+    product_id: int
+    quantity: int
 
 
 class SaleResponse(BaseModel):
-    id:int
-    user_id:int
-    product_id:int
-    quantity:int
-    created_at:datetime
+    id: int
+    user_id: int
+    product_id: int
+    quantity: int
+    created_at: datetime
 
 
 class SaleDetailsRequest(BaseModel):
@@ -88,12 +98,17 @@ class PaymentUpdate(BaseModel):
     phone_number: str
 
 class RegisterRequest(BaseModel):
+    full_name:str
     email:str
     password:str
+    phone_number:str
 
 class RegisterResponse(BaseModel):
+    id:int
+    full_name:str
     email:str
-    password:str
+    phone_number:str
+    token:str
 
 
 class LoginRequest(BaseModel):
@@ -103,8 +118,16 @@ class LoginRequest(BaseModel):
 
 class LoginResponse(BaseModel):
     id:int
+    full_name:str
     email:str
+    phone_number:str
+    token:str
 
-class TokenResponse(BaseModel):
-    access_token:str
-    token_type:str = "bearer"
+
+class StkPushRequest(BaseModel):
+    sale_id: int
+    amount: float
+    phone_number: str
+
+class CallbackResponse(BaseModel):
+    message: str
