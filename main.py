@@ -5,13 +5,13 @@ get_current_user,get_password_hash)
 from data_schemas import (ProductRequest, ProductResponse,PurchaseRequest,PurchaseResponse,
 SaleRequest,SaleResponse,SaleDetailsResponse,SaleDetailsRequest,SaleCreate,
 PaymentResponse,PaymentRequest,PaymentUpdate,ProductCreate)
-from data_schemas import LoginRequest,RegisterRequest,LoginResponse,RegisterResponse,StkPushRequest,CallbackResponse
+from data_schemas import LoginRequest,RegisterRequest,LoginResponse,RegisterResponse,StkPushRequest
 from models import Base, Product,Purchase,Sale,SaleDetail,Payment,User
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
 from generate_receipts import create_pdf
 from mpesa import make_stk_push
+from database import get_db
 
 app = FastAPI()
 
@@ -116,13 +116,12 @@ def create_product(
 
 # GET ALL PRODUCTS
 @app.get("/products", response_model=list[ProductResponse])
-def get_products(current_user: User = Depends(get_current_user)):
-
+def get_products(current_user: User = Depends(get_current_user),
+    db:Session=Depends(get_db)):
     query = select(Product).where(
         Product.user_id == current_user.id
     )
-
-    return session.scalars(query).all()
+    return db.scalars(query).all()
 
 
 # GET SINGLE PRODUCT
@@ -216,11 +215,12 @@ def create_purchase(
 
 # GET ALL PURCHASES
 @app.get("/purchases", response_model=list[PurchaseResponse])
-def get_purchases(current_user: User = Depends(get_current_user)):
+def get_purchases(current_user: User = Depends(get_current_user),
+                  db:Session=Depends(get_db)):
     query = select(Purchase).where(
         Purchase.user_id == current_user.id
     )
-    return session.scalars(query).all()
+    return db.scalars(query).all()
 
 
 # GET SINGLE PURCHASE
@@ -240,7 +240,6 @@ def get_single_purchase(
         raise HTTPException(404, detail="Purchase not found")
 
     return purchase
-
 
 # UPDATE PURCHASE
 @app.put("/purchase/{purchase_id}", response_model=PurchaseResponse)
@@ -301,24 +300,59 @@ def create_sale(sale:SaleCreate,current_user:User=Depends(get_current_user)):
 
     return new_sale
 
-@app.get("/sales")
-def get_sales(current_user: User = Depends(get_current_user)):
-    query = select(Sale).where(
+@app.get("/sales", response_model=list[SaleResponse])
+def get_sales(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    query = select(
+        Sale,
+        (
+            select(Payment.status)
+            .where(Payment.sale_id == Sale.id)
+            .order_by(Payment.id.desc())
+            .limit(1)
+            .scalar_subquery()
+        ).label("payment_status")
+    ).where(
         Sale.user_id == current_user.id
     )
-    return session.scalars(query).all()
 
+    results = db.execute(query).all()
+
+    sales = []
+
+    for sale, payment_status in results:
+        sales.append({
+            "id": sale.id,
+            "user_id": sale.user_id,
+            "product_id": sale.product_id,
+            "quantity": sale.quantity,
+            "created_at": sale.created_at,
+            "payment_status": payment_status or "pending"
+        })
+
+    return sales
 
 @app.get("/sales/{sales_id}", response_model=SaleResponse)
-def get_single_sale(sales_id: int,current_user: User=Depends(get_current_user)):
-    query = select(Sale).where(Sale.id == sales_id,Sale.user_id==current_user.id)
-    sales = session.scalars(query).first()
+def get_single_sale(
+    sales_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    query = select(Sale).where(
+        Sale.id == sales_id,
+        Sale.user_id == current_user.id
+    )
+
+    sales = db.scalars(query).first()
 
     if sales is None:
         raise HTTPException(
-            status_code= 404,
+            status_code=404,
             detail="Sale not found"
         )
+
     return sales
 
 @app.put("/sales/{sales_id}", response_model=SaleResponse)
@@ -580,7 +614,7 @@ def saf_callback(payload: dict):
             for item in callback_metadata:
                 if item.get("Name") == "MpesaReceiptNumber":
                     payment.trans_code = item.get("Value")
-            payment.status = "complete"
+            payment.status = "completed"
             session.commit()
             print("Payment completed successfully:", payment.trans_code)
             try:

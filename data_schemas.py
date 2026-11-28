@@ -53,6 +53,7 @@ class SaleResponse(BaseModel):
     product_id: int
     quantity: int
     created_at: datetime
+    payment_status:str="pending"
 
 
 class SaleDetailsRequest(BaseModel):
